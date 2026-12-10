@@ -20,7 +20,7 @@ class UnitType(str, Enum):
     PACKUNG = "Packung"
     ROLLE = "Rolle"
     FLASCHE = "Flasche"
-    STUECK = "Stück"
+    STUCK = "Stück"
     KARTON = "Karton"
 
 
@@ -51,8 +51,8 @@ UNIT_ALIASES: Dict[str, UnitType] = {
     "rollen": UnitType.ROLLE,
     "flasche": UnitType.FLASCHE,
     "flaschen": UnitType.FLASCHE,
-    "stück": UnitType.STUECK,
-    "stk": UnitType.STUECK,
+    "stück": UnitType.STUCK,
+    "stk": UnitType.STUCK,
     "karton": UnitType.KARTON,
     "kartons": UnitType.KARTON,
 }
