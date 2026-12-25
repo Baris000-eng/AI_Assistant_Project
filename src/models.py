@@ -9,11 +9,17 @@ class StudioName(str, Enum):
     EIMSBUETTEL = "Eimsbüttel"
     WANDSBEK = "Wandsbek"
 
+    def __str__(self) -> str:
+        return self.value
+
 
 class ProductName(str, Enum):
     NITRILHANDSCHUHE_M = "Nitrilhandschuhe M"
     TAPE = "Tape"
     KOCHSALZLOESUNG = "Kochsalzlösung"
+
+    def __str__(self) -> str:
+        return self.value
 
 
 class UnitType(str, Enum):
@@ -22,6 +28,9 @@ class UnitType(str, Enum):
     FLASCHE = "Flasche"
     STUCK = "Stück"
     KARTON = "Karton"
+
+    def __str__(self) -> str:
+        return self.value
 
 
 # Strict mapping of valid units per catalog product
@@ -38,9 +47,7 @@ PRODUCT_ALIASES: Dict[str, ProductName] = {
     "tape": ProductName.TAPE,
     "kochsalzlösung": ProductName.KOCHSALZLOESUNG,
     "nacl": ProductName.KOCHSALZLOESUNG,
-    "nacl+H2O": ProductName.KOCHSALZLOESUNG,
-    "NaCl": ProductName.KOCHSALZLOESUNG,
-    "NaCl+H2O": ProductName.KOCHSALZLOESUNG
+    "nacl+h2o": ProductName.KOCHSALZLOESUNG,
 }
 
 UNIT_ALIASES: Dict[str, UnitType] = {
@@ -211,7 +218,7 @@ class AggregatedOrderLine(BaseModel):
     item_name: ProductName
     unit: UnitType
     total_quantity: int = Field(gt=0)
-    studios: List[StudioName]
+    studios: List[str]
 
 
 class ProcessedOrderReport(BaseModel):
@@ -259,7 +266,7 @@ class ProcessedOrderReport(BaseModel):
                 unit=unit,
                 total_quantity=grouped_quantities[(product, unit)],
                 studios=sorted(
-                    grouped_studios[(product, unit)], key=lambda s: s.value
+                    s.value for s in grouped_studios[(product, unit)]
                 ),
             )
             for (product, unit) in sorted(

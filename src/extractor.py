@@ -24,6 +24,7 @@ def extract_orders_from_messages(messages: list[str]) -> OrderExtractionResult:
     3. If a message omits the quantity OR the unit (e.g., "noch Kochsalzlösung"), set quantity=null, unit=null, and is_complete=false.
     4. Do not guess missing quantities.
     5. When is_complete=false, draft a polite, concise German clarification question addressed to that specific studio asking for the exact quantity and unit (mentioning standard units if known from the other orders, e.g., Flaschen).
+    6. Do not accept studio names out of the Hamburg/Germany area.
     """
 
     user_content = "Process the following studio messages:\n" + "\n".join(f"- {msg}" for msg in messages)
