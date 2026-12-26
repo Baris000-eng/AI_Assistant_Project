@@ -1,192 +1,164 @@
-# WAXCAT KI Projekt – KI-Assistent für Materialbestellungen & Auswertung von Kundenfeedback Use-Case-Skizze
+# KI-Assistent für Materialbestellungen
 
-Dieses Projekt enthält meine vollständigen Lösungen für die beiden praxisnahen Testaufgaben im Rahmen meiner Bewerbung bei **WAXCAT**:
-* **Aufgabe 1:** Ein modularer, lauffähiger Python-Prototyp zur automatisierten Verarbeitung, Validierung und Aggregation von Materialbestellungen aus mehreren WAXCAT-Studios (`src/` & `tests/`).
-* **Aufgabe 2:** Eine strukturierte Konzeptskizze (1 Seite) für die automatisierte Auswertung und Triage von Kundenfeedback über alle Standorte hinweg.
+**Deutsch** | [English](#ai-assistant-for-material-orders)
 
----
+Ein Python-Prototyp, der unstrukturierte Bestellnachrichten aus mehreren Studios in eine geprüfte, zusammengefasste Bestellliste umwandelt. Ein **Sprachmodell** versteht die Freitexte, **Python-Code** prüft und berechnet. Bei unvollständigen Angaben rät das System nicht, sondern entwirft eine Rückfrage.
 
-# Aufgabe 1 – KI-Assistent für Materialbestellungen
+![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)
+![Groq](https://img.shields.io/badge/LLM-Groq-orange)
+![Pydantic](https://img.shields.io/badge/Validation-Pydantic%202-E92063)
+![pytest](https://img.shields.io/badge/Tests-pytest-0A9EDC?logo=pytest&logoColor=white)
 
-## 1. Systemarchitektur (KI vs. Deterministische Logik)
+> Das Projekt entstand als praxisnahe Aufgabe im Rahmen einer Bewerbung bei WAXCAT. Die Nachrichten im Repository sind Beispieldaten.
 
-Um höchste Zuverlässigkeit im operativen Studio-Alltag zu gewährleisten, trennt der Prototyp strikt zwischen **probabilistischer Sprachverarbeitung (LLM)** und **deterministischer Geschäftslogik (Python)**. Sprachmodelle eignen sich ideal zum Verstehen und Strukturieren unordentlicher Freitexte, während reiner Python-Code bei Arithmetik und strengen Filterregeln 100 % verlässlich arbeitet.
+## Inhaltsverzeichnis
 
-### A. KI-Schicht (`src/extractor.py`) – Semantisches Parsing & Normalisierung
-* **Modell & Provider:** `qwen/qwen3.8-27b` über die **Groq API** (`groq` Python SDK) im deterministischen JSON-Modus (`response_format={"type": "json_object"}`), validiert durch Pydantic (`OrderExtractionResult`).
-* **Aufgaben der KI:**
-  1. **Entitätserkennung:** Extrahiert Studio-Standort, Artikelname, Menge und Einheit aus natürlichen Nachrichten.
-  2. **Erkennung unvollständiger Angaben:** Erkennt, wenn Menge oder Einheit fehlen (z. B. *„und noch Kochsalzlösung“* in Eimsbüttel). Durch explizite Prompt-Regeln wird das Modell angewiesen, keine Mengen zu erraten (`quantity=null`), sondern `is_complete=False` zu setzen.
-  3. **Kontextbezogene Rückfrage:** Formuliert für unvollständige Positionen automatisch eine höfliche, direkt versendbare Rückfrage an das jeweilige Studio (inklusive Hinweis auf die gängige Einheit *Flasche*, sofern aus anderen Bestellungen bekannt).
+1. [Das Problem](#das-problem)
+2. [Funktionen](#funktionen)
+3. [Technologien](#technologien)
+4. [Architektur](#architektur)
+5. [Validierungsregeln](#validierungsregeln)
+6. [Projektstruktur](#projektstruktur)
+7. [Installation](#installation)
+8. [Ausführung](#ausführung)
+9. [Beispiel](#beispiel)
+10. [Tests](#tests)
+11. [Designentscheidungen](#designentscheidungen)
+12. [Aufgabe 2: Auswertung von Kundenfeedback](#aufgabe-2-auswertung-von-kundenfeedback)
+13. [Grenzen und nächste Schritte](#grenzen-und-nächste-schritte)
 
-### B. Deterministische Schicht (`src/processor.py`) – Validierung & Aggregation
-* **Aufgaben des Python-Codes:**
-  1. **Strikte Filterung:** Prüft programmatisch (`if item.is_complete and item.quantity is not None and item.unit is not None`), ob alle Pflichtfelder vorhanden sind.
-  2. **Exakte Aggregation:** Gruppiert valide Positionen nach `(Artikelname, Einheit)` und summiert die Mengen exakt auf. Unvollständige Positionen (wie die Kochsalzlösung aus Eimsbüttel) werden strikt aus der Gesamtsumme ausgeschlossen und in eine separate Klärungsliste verschoben.
-  3. **API-/ERP-Ready Output:** Liefert sowohl eine übersichtliche Konsolentabelle für das Operations-Team als auch ein sauberes JSON-Objekt für die Weiterverarbeitung (z. B. via Webhook, Slack oder ERP-System).
+## Das Problem
 
----
-
-## 2. Qualitätssicherung & Verifikation der Ergebnisse
-
-Damit im Alltag keine fehlerhaften Bestellungen ausgelöst werden, greifen vier Prüfmechanismen:
-
-1. **Schema-Validierung (`src/models.py`):** Pydantic (`model_validate_json`) erzwingt strikte Datentypen für die KI-Antwort (`int` für Mengen, `Optional` für fehlende Werte). Ungültige Strukturen werden sofort abgefangen.
-2. **Deterministische Inferenz (`temperature=0.0`):** Minimiert Abweichungen bei wiederholten Durchläufen.
-3. **Automatisierte Unit-Tests (`tests/test_processor.py`):** Prüfen mit `pytest` isoliert von der API, ob:
-   * *Nitrilhandschuhe M* korrekt über Studios hinweg addiert werden ($3 + 2 = 5\text{ Packungen}$),
-   * *Kochsalzlösung* aus Eimsbüttel strikt aus der Gesamtsumme herausgehalten wird ($2\text{ Flaschen}$ aus Wandsbek),
-   * und die offene Rückfrage korrekt dem Studio Eimsbüttel zugeordnet wird.
-4. **Human-in-the-Loop:** Unklare Positionen werden nie automatisch bestellt, sondern als fertiger Nachrichtenentwurf zur Freigabe bereitgestellt.
-
----
-
-## Waxcat KI-basierte Bestellextraktions- & Verarbeitungspipeline
-
-Eine KI-basierte Pipeline zur Extraktion und Aggregation von Bestellungen, entwickelt mit Python, Pydantic und Groq. Sie wandelt unstrukturierte Kundenbestellnachrichten in validierte, strukturierte Datenmodelle um und fasst Bestellpositionen zusammen.
-
-## 3. Projektstruktur
+Studios bestellen Material oft per Chat oder E-Mail:
 
 ```text
-Waxcat_KI_Projekt/
-├── src/
-│   ├── __init__.py
-│   ├── extractor.py               # LLM-basierte Bestellextraktionslogik (Es benutzt "qwen/qwen3.8-27b" GS (LLM) über die Groq API.)
-│   ├── main.py                    # Einstiegspunkt der Anwendung
-│   ├── models.py                  # Pydantic-Datenschemata
-│   ├── processor.py               # Logik zur Bestellaggregation und -verarbeitung
-│   └── sample_order_messages.py   # Beispielhafte Eingabenachrichten
-├── tests/
-│   └── test_processor.py          # Unit-Tests für die Bestellverarbeitung
-├── .env                           # Umgebungsvariablen (API-Schlüssel)
-├── .gitignore                     # Von Git ignorierte Dateien und Ordner
-├── pyproject.toml                 # Paket- & Pytest-Konfiguration
-├── README.md                      # Projektdokumentation & Installationsanleitung
-└── requirements.txt               # Projektabhängigkeiten
+Innenstadt – „Bitte 3 Packungen Nitrilhandschuhe M und 2 Rollen Tape bestellen.“
+Eimsbüttel – „Wir brauchen 2 Packungen Nitrilhandschuhe M und noch Kochsalzlösung.“
+Wandsbek – „Bitte 1 Rolle Tape und 2 Flaschen Kochsalzlösung bestellen.“
 ```
 
-## 4. Einrichtung & Installation
+Diese Nachrichten von Hand zusammenzurechnen kostet Zeit und führt zu Fehlern. Im Beispiel fehlt außerdem die Menge der Kochsalzlösung für Eimsbüttel.
 
-1. **In das Hauptverzeichnis des Projekts wechseln:**
-   ```bash
-   cd Waxcat_KI_Projekt
-   ```
+## Funktionen
 
-2. **Virtuelle Umgebung aktivieren:**
+- Erkennt Studio, Artikel, Menge und Einheit in deutschen Freitexten
+- Vereinheitlicht Schreibweisen, zum Beispiel `Rollen` zu `Rolle` oder `NaCl` zu `Kochsalzlösung`
+- Prüft jede Position gegen einen festen Katalog
+- Summiert vollständige Bestellungen über alle Studios
+- Trennt unklare Positionen ab und liefert einen Entwurf für die Rückfrage
+- Gibt eine Tabelle für Menschen und JSON für andere Systeme aus
 
-   * **macOS / Linux:**
-     ```bash
-     source waxcat_env/bin/activate
-     ```
-   * **Windows (PowerShell):**
-     ```powershell
-     .\waxcat_env\Scripts\Activate
-     ```
+## Technologien
 
-3. **Projekt und Entwicklungsabhängigkeiten im Editiermodus (editable mode) installieren:**
-   ```bash
-   pip install -e ".[dev]"
-   ```
-   *(Alternativ über `pip install -r requirements.txt && pip install -e .` installieren)*
+| Technologie | Aufgabe |
+|---|---|
+| Python 3.10+ | Programmiersprache |
+| Groq API mit `qwen/qwen3.8-27b` | Extraktion der Daten aus Freitext |
+| Pydantic 2 | Datenmodelle, JSON-Schema und Validierung |
+| python-dotenv | Lädt den API-Schlüssel aus `.env` |
+| pytest | Automatisierter Test der Geschäftslogik |
+| setuptools | Paketierung über `pyproject.toml` |
 
-4. **Umgebungsvariablen konfigurieren:**
-   Stelle sicher, dass die Datei `.env` im Hauptverzeichnis deinen Groq-API-Schlüssel enthält:
-   ```env
-   GROQ_API_KEY=dein_api_schluessel_hier
-   ```
+## Architektur
 
-## 5. Projekt ausführen
+```mermaid
+flowchart LR
+    messages([Studio-Nachrichten]) --> extractor["extractor.py<br/>LLM über Groq"]
+    extractor -->|JSON| models["models.py<br/>Validierung mit Pydantic"]
+    models --> processor["processor.py<br/>Aggregation in Python"]
+    processor -->|vollständig| orders[Gesamtbestellung]
+    processor -->|unvollständig oder ungültig| questions[Offene Rückfragen]
+    orders --> output["main.py<br/>Tabelle und JSON"]
+    questions --> output
+    output --> team([Prüfung durch das Team])
+```
 
-Führe die Anwendung **aus dem Projekt-Hauptverzeichnis (`Waxcat_KI_Projekt/`)** aus:
+### Aufgabenteilung zwischen KI und Code
+
+| Schicht | Aufgabe | Begründung |
+|---|---|---|
+| Sprachmodell | Freitext verstehen und in JSON umwandeln | Sprache ist vielfältig und schwer mit festen Regeln zu erfassen |
+| Pydantic-Modelle | Werte normalisieren und prüfen | Das Ergebnis des Sprachmodells wird nicht ungeprüft übernommen |
+| Python-Logik | Gruppieren und addieren | Berechnungen müssen exakt und nachvollziehbar sein |
+| Team | Bestellung und Rückfragen freigeben | Die Verantwortung bleibt beim Menschen |
+
+### Ablauf
+
+1. `extractor.py` erzeugt aus dem Pydantic-Modell ein JSON-Schema und übergibt es im System-Prompt.
+2. Das Modell antwortet im JSON-Modus mit `temperature=0.0`.
+3. `models.py` prüft jede Position und setzt `is_complete` selbst. Die Einschätzung des Sprachmodells wird dabei überschrieben.
+4. `processor.py` gruppiert gültige Positionen nach Artikel und Einheit und summiert die Mengen.
+5. `main.py` gibt die Übersicht, die offenen Rückfragen und das JSON aus.
+
+## Validierungsregeln
+
+| Prüfung | Beispiel für einen Fehler |
+|---|---|
+| Studio ist bekannt | `Altona` ist nicht im Katalog |
+| Artikel ist bekannt | `Pflaster` ist nicht im Katalog |
+| Menge ist vorhanden | „noch Kochsalzlösung“ |
+| Menge ist eine ganze Zahl größer als 0 | `-2`, `0` oder `1,5` |
+| Einheit ist vorhanden und bekannt | `Palette` |
+| Einheit passt zum Artikel | `Flasche` bei `Tape` |
+
+Katalog des Prototyps:
+
+| Artikel | Erlaubte Einheiten |
+|---|---|
+| Nitrilhandschuhe M | Packung, Karton |
+| Tape | Rolle, Packung |
+| Kochsalzlösung | Flasche, Karton |
+
+Studios: Innenstadt, Eimsbüttel, Wandsbek
+
+Eine ungültige Position bricht die Verarbeitung nicht ab. Sie erscheint mit einer Begründung in den offenen Rückfragen.
+
+## Projektstruktur
+
+```text
+src/
+  extractor.py              Prompt und Aufruf der Groq API
+  models.py                 Datenmodelle, Katalog und Validierung
+  processor.py              Gruppierung und Summierung
+  main.py                   Einstiegspunkt und Ausgabe
+  sample_order_messages.py  Beispielnachrichten
+tests/
+  test_processor.py         Test der Geschäftslogik
+images/                     Screenshots der Ausgabe
+pyproject.toml              Paket- und Testkonfiguration
+requirements.txt            Abhängigkeiten
+```
+
+## Installation
+
+**Voraussetzungen:** Python 3.10 oder neuer und ein [Groq-API-Schlüssel](https://console.groq.com/keys).
 
 ```bash
-python src/main.py
+git clone https://github.com/Baris000-eng/AI_Assistant_Project.git
+cd AI_Assistant_Project
+
+python -m venv .venv
+source .venv/bin/activate        # Windows: .venv\Scripts\activate
+pip install -e ".[dev]"
 ```
 
-## Tests ausführen
+Im Projektordner eine Datei `.env` anlegen. Diese Datei darf nicht eingecheckt werden.
 
-Führe die Test-Suite **aus dem Projekt-Hauptverzeichnis (`Waxcat_KI_Projekt/`)** mit `pytest` aus:
+```env
+GROQ_API_KEY=dein_api_schluessel_hier
+```
+
+## Ausführung
 
 ```bash
-python -m pytest
+python -m src.main
 ```
 
-Um eine bestimmte Testdatei mit ausführlicher Ausgabe zu starten:
+## Beispiel
 
-```bash
-python -m pytest -v tests/test_processor.py
-```
+Ausgabe für die drei Beispielnachrichten:
 
-## 6. Virtuelle Umgebung deaktivieren
-
-Wenn du mit der Arbeit fertig bist, kannst du die virtuelle Umgebung wieder verlassen:
-
-* **macOS / Linux:**
-  ```bash
-  deactivate
-  ```
-* **Windows (CMD & PowerShell):**
-  ```powershell
-  deactivate
-  ```
-
-Das Ergebnis von der Aufgabe 1: 
-
-Extracting structured order items via the Groq API (qwen/qwen3.8-27b Large Language Model (LLM))...
-Extracted Order Data: {
-  "items": [
-    {
-      "studio": "Innenstadt",
-      "item_name": "Nitrilhandschuhe M",
-      "quantity": 3,
-      "unit": "Packung",
-      "is_complete": true,
-      "clarification_question": null
-    },
-    {
-      "studio": "Innenstadt",
-      "item_name": "Tape",
-      "quantity": 2,
-      "unit": "Rolle",
-      "is_complete": true,
-      "clarification_question": null
-    },
-    {
-      "studio": "Eimsbüttel",
-      "item_name": "Nitrilhandschuhe M",
-      "quantity": 2,
-      "unit": "Packung",
-      "is_complete": true,
-      "clarification_question": null
-    },
-    {
-      "studio": "Eimsbüttel",
-      "item_name": "Kochsalzlösung",
-      "quantity": null,
-      "unit": null,
-      "is_complete": false,
-      "clarification_question": "Hallo Eimsbüttel, wie viele Flaschen Kochsalzlösung benötigt ihr bitte?"
-    },
-    {
-      "studio": "Wandsbek",
-      "item_name": "Tape",
-      "quantity": 1,
-      "unit": "Rolle",
-      "is_complete": true,
-      "clarification_question": null
-    },
-    {
-      "studio": "Wandsbek",
-      "item_name": "Kochsalzlösung",
-      "quantity": 2,
-      "unit": "Flasche",
-      "is_complete": true,
-      "clarification_question": null
-    }
-  ]
-}
-Aggregating valid orders and filtering incomplete items...
-
+```text
 ============================================================
 STRUKTURIERTE BESTELLÜBERSICHT (GESAMTSUMME)
 ============================================================
@@ -196,185 +168,251 @@ Nitrilhandschuhe M        | Packung    | 5      | Innenstadt (3 Packung), Eimsb�
 Tape                      | Rolle      | 3      | Innenstadt (2 Rolle), Wandsbek (1 Rolle)
 Kochsalzlösung            | Flasche    | 2      | Wandsbek (2 Flasche)
 
-
 ============================================================
 OFFENE RÜCKFRAGEN (NICHT IN GESAMTSUMME ENTHALTEN)
 ============================================================
 Studio:  Eimsbüttel
 Artikel: Kochsalzlösung (Unvollständige Angabe)
 Entwurf: "Hallo Eimsbüttel, wie viele Flaschen Kochsalzlösung benötigt ihr bitte?"
-------------------------------------------------------------
+```
 
+Die fehlende Menge aus Eimsbüttel wird nicht geschätzt und fließt nicht in die Summe ein.
 
-Meine Interpretation des Berichts:
+![Beispielausgabe](images/output_screenshot_1.png)
 
-Die ausgegebene Bestellübersicht führt die Einzelanfragen der Studios erfolgreich zusammen, indem die benötigten Mengen für Nitrilhandschuhe M (drei Packungen aus Innenstadt und zwei aus Eimsbüttel zu insgesamt fünf Packungen) sowie Tape (zwei Rollen aus Innenstadt und eine aus Wandsbek zu insgesamt drei Rollen) korrekt zu Gesamtsummen gebündelt wurden. Bei der Kochsalzlösung flossen bislang ausschließlich die zwei Flaschen aus Wandsbek in die Gesamtsumme ein, während die Anfrage aus Eimsbüttel aufgrund der fehlenden Mengenangabe herausgefiltert und für die finale Klärung als offene Rückfrage samt passendem Nachrichtenentwurf festgehalten wurde.
+## Tests
 
+```bash
+python -m pytest
+```
 
-JSON-Ausgabe:
-{
-  "valid_aggregated_orders": [
-    {
-      "item_name": "Nitrilhandschuhe M",
-      "unit": "Packung",
-      "total_quantity": 5,
-      "studios": [
-        "Innenstadt (3 Packung)",
-        "Eimsbüttel (2 Packung)"
-      ]
-    },
-    {
-      "item_name": "Tape",
-      "unit": "Rolle",
-      "total_quantity": 3,
-      "studios": [
-        "Innenstadt (2 Rolle)",
-        "Wandsbek (1 Rolle)"
-      ]
-    },
-    {
-      "item_name": "Kochsalzlösung",
-      "unit": "Flasche",
-      "total_quantity": 2,
-      "studios": [
-        "Wandsbek (2 Flasche)"
-      ]
-    }
-  ],
-  "pending_clarifications": [
-    {
-      "studio": "Eimsbüttel",
-      "item_name": "Kochsalzlösung",
-      "quantity": null,
-      "unit": null,
-      "is_complete": false,
-      "clarification_question": "Hallo Eimsbüttel, wie viele Flaschen Kochsalzlösung benötigt ihr bitte?"
-    }
-  ]
-}
+Der Test benötigt keinen API-Schlüssel. Er prüft, dass
 
-**Output Screenshot 1:** 
-![Output Screenshot 1](images/output_screenshot_1.png)
+- Mengen desselben Artikels über Studios hinweg addiert werden,
+- unvollständige Positionen nicht in die Summe einfließen,
+- offene Rückfragen dem richtigen Studio zugeordnet werden.
 
-**Output Screenshot 2:** 
-![Output Screenshot 2](images/output_screenshot_2.png)
+## Designentscheidungen
 
-**Output Screenshot 3:** 
-![Output Screenshot 3](images/output_screenshot_3.png)
+- **Das Sprachmodell rechnet nicht:** Alle Summen entstehen in Python.
+- **Eine Quelle für das Schema:** Das JSON-Schema im Prompt stammt direkt aus dem Pydantic-Modell.
+- **Fehler sammeln statt abbrechen:** Jede Position enthält eine Liste ihrer Validierungsfehler.
+- **Ersatz für fehlende Rückfragen:** Formuliert das Sprachmodell keine Rückfrage, erzeugt der Code eine.
+- **Human in the Loop:** Das System bestellt nichts und sendet nichts automatisch.
 
+## Aufgabe 2: Auswertung von Kundenfeedback
 
-src: 
+Der zweite Teil ist ein Konzept ohne Code. Es beschreibt, wie Kundenfeedback mit einem Python-Skript, einem KI-Agenten und Prüfungen durch das Team ausgewertet werden kann. Behandelt werden Datenquellen, Anonymisierung, Aufgabenteilung und Kennzahlen.
 
-**extractor.py:**
+Das vollständige Konzept steht im Repository als [PDF](Waxcat_KI_Projekt_Aufgabe_2.pdf).
 
-In diesem Modul extractor.py definiert system_prompt über die Rolle "system" die festen Arbeitsanweisungen des Modells, seine Domänen-Persona, das verbindliche Ausgabeformat sowie die Regeln für Sonderfälle, während user_content über die Rolle "user" die dynamischen Eingabedaten des jeweiligen Aufrufs – also die formatierte Liste der rohen Studio-Nachrichten – übergibt. Innerhalb des system_prompt legt die Persona als Operations-Assistenz für die WAXCAT-Studios in Hamburg den fachlichen Kontext und die Standardisierung fest (einheitliche Studio-Namen wie 'Innenstadt', 'Eimsbüttel' und 'Wandsbek' sowie saubere Produktnamen wie 'Nitrilhandschuhe M', 'Tape' und 'Kochsalzlösung'), fügt das direkt aus deinem Pydantic-Modell erzeugte OrderExtractionResult-JSON-Schema ein und erzwingt strenge Regeln zur Datenqualität: Fehlende Mengen dürfen nicht erraten werden, unvollständige Angaben (wenn Menge oder Einheit fehlt) müssen mit quantity=null, unit=null und is_complete=false markiert werden, und für unvollständige Einträge wird automatisch eine höfliche, prägnante deutsche Rückfrage an das jeweilige Studio unter Nennung bekannter Standardeinheiten (wie z. B. Flaschen) formuliert. Im Gegensatz dazu bleibt user_content rein datenorientiert ("Process the following studio messages:\n- ..."), sodass stabile Verhaltensregeln sauber von wechselnden Chat-Nachrichten getrennt sind und OrderExtractionResult.model_validate_json(raw_json) das zurückgegebene JSON zuverlässig validieren kann.
+## Grenzen und nächste Schritte
 
-Der Parameter temperature=0.0 weist das Modell an, bei jedem Generierungsschritt strikt das Token mit der höchsten Wahrscheinlichkeit auszuwählen, statt zufällig aus einer breiteren Wahrscheinlichkeitsverteilung zu ziehen, wodurch die Extraktion über mehrere Durchläufe hinweg möglichst deterministisch, konsistent und reproduzierbar bleibt. Gerade bei der strukturierten Erfassung von Materialbestellungen – wo erfundene Mengenangaben, schwankende Produktbezeichnungen oder abweichende JSON-Strukturen direkt zu Fehlbestellungen im Lager führen würden, sorgt minimale Zufälligkeit für verlässliche Ergebnisse, auch wenn temperature=0.0 aufgrund von Hardware- und Backend-Effekten keine zu 100 % bitidentische Ausgabe garantiert. Deshalb arbeitet temperature=0.0 hier gezielt mit response_format={"type": "json_object"} und den expliziten Prompt-Regeln zusammen, damit das Modell bei unklaren Nachrichten nicht rät, sondern saubere null-Werte samt Rückfrage liefert.
-
-Auf Modulebene bereiten die Importe und load_dotenv() zu Beginn die Laufzeitumgebung vor, bevor extract_orders_from_messages aufgerufen wird: os liest den GROQ_API_KEY aus den Umgebungsvariablen, json.dumps(..., indent=2) wandelt OrderExtractionResult.model_json_schema() in gut lesbaren Text für den Prompt um, Groq stellt die Verbindung zur Groq-API her, load_dotenv() lädt während der lokalen Entwicklung die Schlüssel-Wert-Paare aus einer .env-Datei in os.environ, und OrderExtractionResult aus src.models liefert sowohl die Schemadefinition als auch die anschließende Pydantic-Validierung. Die Initialisierung von Groq(api_key=os.getenv("GROQ_API_KEY")) innerhalb der Funktion funktioniert für einfache Skripte problemlos; für höhere Lasten im Produktivbetrieb lässt sich der Client jedoch auch einmalig außerhalb der Funktion instanziieren und um Fehlerbehandlung für fehlende API-Keys sowie ungültige JSON- oder Validierungsantworten ergänzen.
-
-**main.py:**
-
-Der Code in der Datei main.py ist das Hauptskript eines Automatisierungssystems, das unstrukturierte Bestellnachrichten aus verschiedenen Studios ausliest, gültige Bestellungen zusammenrechnet und unvollständige Angaben herausfiltert. Zuerst lädt das Programm notwendige Hilfsfunktionen sowie beispielhafte Bestelltexte und sendet diese an ein Sprachmodell (LLM), das auf der ultraschnellen Groq-Infrastruktur läuft. Die KI erkennt in den freien Texten, welches Studio welchen Artikel in welcher Menge bestellt hat, und wandelt diese Informationen in ein festes, maschinenlesbares Datenformat um.
-
-Im nächsten Schritt übernimmt klassischer Python-Code die weitere Verarbeitung der ausgelesenen Rohdaten, ohne dass erneut eine KI benötigt wird. Alle vollständigen Bestellungen werden nach Artikelnamen gruppiert und ihre Gesamtmengen werden mathematisch addiert. Gleichzeitig filtert das System alle unvollständigen Posten heraus, bei denen beispielsweise eine genaue Mengenangabe oder die Verpackungseinheit fehlt, damit die Gesamtsumme nicht verfälscht wird.
-
-Abschließend gibt main.py die aufbereiteten Ergebnisse in zwei übersichtlichen Bereichen in der Konsole aus. Im ersten Teil erscheint eine saubere Tabelle mit der Gesamtsumme aller gültigen Artikel, während im zweiten Teil alle offenen Rückfragen inklusive eines von der KI vorformulierten Frageentwurfs für das jeweilige Studio aufgelistet werden. Ganz am Ende wird der gesamte Bericht zusätzlich im reinen JSON-Format ausgegeben, damit die Daten problemlos an andere Systeme weitergeleitet werden können.
-
-**models.py:**
-
-In models.py werden mithilfe der Bibliothek Pydantic die festen Datenstrukturen (Baupläne) für das gesamte Bestellsystem definiert, damit die KI und der restliche Python-Code sicher und fehlerfrei zusammenarbeiten können. Diese sogenannten Datenmodelle legen nicht nur exakt fest, welche Felder existieren und welchen Datentyp sie haben müssen (wie Text, Ganzzahl oder Wahrheitswert), sondern geben dem Sprachmodell über integrierte Beschreibungen (Field) auch direkte Handlungsanweisungen. So weiß die KI genau, dass sie Produktnamen auf Deutsch standardisieren und Einheiten im Singular (wie „Packung“ oder „Rolle“) ausgeben muss.
-
-Der erste Teil der Datei widmet sich der Erfassung der Rohdaten durch die KI und besteht aus den Klassen ExtractedItem und OrderExtractionResult. Ein einzelner Bestellposten (ExtractedItem) speichert den Studionamen, den Artikelnamen sowie die optionale Menge und Einheit, wobei die letzten beiden Felder leer (None) bleiben dürfen, falls sie in der Nachricht fehlen. Über das Wahrheitsfeld is_complete entscheidet die KI, ob alle nötigen Angaben vorhanden sind – ist dies nicht der Fall, generiert sie im Feld clarification_question sofort eine höfliche deutsche Rückfrage an das jeweilige Studio, während OrderExtractionResult all diese Einzelposten in einer Gesamtliste bündelt.
-
-Im zweiten Teil der Datei werden schließlich die Strukturen für die fertige Auswertung und den Abschlussbericht festgelegt. Die Klasse AggregatedOrderLine definiert eine zusammengefasste Bestellzeile für die spätere Gesamttabelle, bestehend aus Artikelname, Einheit, einer Liste aller bestellenden Studios sowie der berechneten Gesamtmenge (total_quantity), die durch die Regel ge=0 garantiert nicht negativ sein kann. Abschließend führt ProcessedOrderReport diese gültigen, summierten Bestellungen (valid_aggregated_orders) und die Liste der noch offenen Rückfragen (pending_clarifications) in einem einzigen Objekt zusammen, das main.py am Ende als Tabelle und JSON ausgibt.
-
-
-**processor.py:**
-
-In processor.py findet die eigentliche Geschäftslogik statt, indem die von der KI ausgelesenen Rohdaten mithilfe von klassischem Python-Code sortiert, zusammengerechnet und gefiltert werden. Die Funktion aggregate_orders nimmt das strukturierte KI-Ergebnis (OrderExtractionResult) entgegen und bereitet zunächst ein spezielles Wörterbuch (defaultdict) zum Gruppieren der gültigen Artikel sowie eine leere Liste für unvollständige Bestellungen vor. Danach durchläuft das Programm in einer Schleife jeden einzelnen Bestellposten und prüft streng, ob das Kontrollfeld is_complete wahr ist und sowohl eine Menge als auch eine Verpackungseinheit vorliegen.
-
-Wenn alle Angaben vollständig sind, bildet der Code aus dem bereinigten Artikelnamen und der Einheit einen eindeutigen Schlüssel, um gleiche Produkte zuverlässig zusammenzufassen. Die jeweilige Bestellmenge wird zur bisherigen Gesamtsumme addiert und das bestellende Studio wird zusammen mit seiner individuellen Teilmenge (zum Beispiel im Format „Innenstadt (5 Packung)“) in die Liste der Auftraggeber eingetragen. Fehlt hingegen eine Information oder ist der Posten als unvollständig markiert, wird der Artikel nicht mitgezählt, sondern direkt in die Liste pending_clarifications verschoben, damit er später nachgefragt werden kann.
-
-Im letzten Schritt wandelt die Funktion die gesammelten Gruppen in saubere, nach dem Bauplan aus models.py geprüfte Objekte (AggregatedOrderLine) um. Abschließend verpackt sie sowohl diese fertigen, summierten Bestellzeilen als auch die offenen Rückfragen in das übergeordnete Berichtsobjekt ProcessedOrderReport und gibt dieses an main.py zurück, wo es am Ende als übersichtliche Tabelle und JSON ausgegeben wird.
-
-**sample_order_messages.py:**
-
-In sample_order_messages.py sind realistische, unstrukturierte Beispielnachrichten verschiedener Studios hinterlegt, die als Testdaten für den gesamten Programmablauf dienen. Die Variable SAMPLE_MESSAGES ist eine Python-Liste mit drei Freitext-Bestellungen aus den Hamburger Standorten Innenstadt, Eimsbüttel und Wandsbek, die genau so aus einem echten Chat oder einer E-Mail stammen könnten. Diese Texte dienen als Eingabematerial, um zu testen, wie zuverlässig das Groq-Sprachmodell menschliche Umgangssprache in strukturierte Daten übersetzen kann.
-
-Inhaltlich decken diese drei Nachrichten gezielt verschiedene typische Szenarien des Bestellprozesses ab. Während die Nachrichten aus Innenstadt und Wandsbek ausschließlich vollständige Angaben enthalten (etwa „3 Packungen Nitrilhandschuhe M“ oder „1 Rolle Tape“), kombiniert die Nachricht aus Eimsbüttel eine klare Bestellung („2 Packungen Nitrilhandschuhe M“) mit einem unvollständigen Wunsch („und noch Kochsalzlösung“), bei dem sowohl die Menge als auch die Verpackungseinheit fehlen. Dadurch lässt sich überprüfen, ob die KI vollständige Artikel über verschiedene Studios hinweg korrekt trennt und unklare Posten zuverlässig erkennt.
-
-Im Zusammenspiel mit dem restlichen System sorgt genau diese Mischung für einen kompletten Funktionstest der gesamten Anwendung. Während processor.py später beispielsweise die Nitrilhandschuhe M aus Innenstadt (3 Packungen) und Eimsbüttel (2 Packungen) automatisch zu einer Gesamtmenge von 5 Packungen zusammenrechnet, wird die unvollständige Kochsalzlösung aus Eimsbüttel nicht mit den 2 Flaschen aus Wandsbek vermischt, sondern landet separat bei den offenen Rückfragen inklusive eines vorformulierten Frageentwurfs.
-
-tests: 
-
-**test_processor.py:** 
-
-In test_processor.py befindet sich ein automatisierter Softwaretest (Unit-Test), der die Berechnungs- und Filterlogik aus processor.py ganz ohne echte KI-Anfrage überprüft. Dazu erstellt die Testfunktion test_aggregation_and_exclusion zunächst künstliche Testdaten (mock_extraction), die genau so aussehen, als kämen sie direkt vom Groq-Sprachmodell. Dieses fiktive Ergebnis enthält vier Bestellposten: zweimal vollständige Nitrilhandschuhe M (3 und 2 Packungen), einmal vollständige Kochsalzlösung aus Wandsbek (2 Flaschen) sowie eine unvollständige Bestellung für Kochsalzlösung aus Eimsbüttel, bei der die Menge fehlt (quantity=None, is_complete=False).
-
-Anschließend übergibt der Test diese simulierten Rohdaten an die eigentliche Verarbeitungsfunktion aggregate_orders und prüft mithilfe von assert-Anweisungen (Zusicherungen), ob das zurückgegebene Ergebnis exakt den Erwartungen entspricht. Zuerst kontrolliert der Code, ob die Nitrilhandschuhe M aus Innenstadt und Eimsbüttel korrekt zur Gesamtmenge 5 addiert wurden und beide Studios mit ihren Teilmengen in der Liste stehen. Danach stellt der Test sicher, dass bei der Kochsalzlösung ausschließlich die 2 Flaschen aus Wandsbek gezählt wurden, während der unklare Posten aus Eimsbüttel sauber aus der Gesamtsumme herausgehalten wurde.
-
-Im letzten Abschnitt überprüft die Funktion noch die Liste der offenen Rückfragen (pending_clarifications), um zu garantieren, dass keine unvollständige Bestellung verloren gegangen ist. Hier wird konkret abgefragt, ob sich genau ein Element in dieser Liste befindet und ob dieses tatsächlich dem Studio Eimsbüttel zugeordnet ist. Durch diesen Aufbau lässt sich jederzeit in Sekundenbruchteilen und völlig kostenlos testen, ob Änderungen an der Geschäftslogik fehlerfrei funktionieren.
-
-
-• .env: In dieser Datei werden sensible Zugangsdaten und geheime Schlüssel (wie z. B. der GROQ_API_KEY) sicher getrennt vom eigentlichen Programmcode gespeichert.
-
-• .gitignore: Diese Konfigurationsdatei legt fest, welche Dateien und Ordner (wie die geheime .env-Datei oder temporäre Cache-Dateien) von der Versionsverwaltung Git ignoriert und nicht hochgeladen werden sollen.
-
-• requirements.txt: Diese Datei listet alle externen Python-Bibliotheken (wie z. B. groq, pydantic, python-dotenv oder pytest) auf, die installiert werden müssen, damit das Projekt fehlerfrei läuft.
-
------------------------------------------------------------------------------------------------------- 
-# Aufgabe 2: Auswertung von Kundenfeedback
-
-## 1. Ausgangslage & Ziel der Vereinfachung
-Kundenfeedback geht bei WAXCAT über verschiedene Kanäle ein (z. B. Produktbewertungen, Support-E-Mails, Retourengründe, Social-Media-Kommentare). Die manuelle Sichtung und Kategorisierung dieser unstrukturierten Texte ist zeitintensiv, fehleranfällig und führt oft dazu, dass wiederkehrende Produkt- oder Versandprobleme erst spät erkannt werden.
-
-**Ziel:** Ein hybrid-automatisierter Workflow sammelt Feedback täglich ein, bereinigt es per Skript, klassifiziert Themen sowie Dringlichkeit mithilfe eines KI-Agents und stellt dem Team nur noch verdichtete Handlungsempfehlungen sowie kritische Einzelfälle zur Prüfung bereit.
-
-## 2. Benötigte Datenquellen
-Um Feedback nicht isoliert, sondern im geschäftlichen Kontext auszuwerten, werden folgende Daten zusammengeführt:
-- **Unstrukturierte Feedback-Daten:** Freitexte aus Shop-Bewertungen, Support-Tickets, Retourenformularen und Umfragen.
-- **Metadaten & Bestellkontext:** Zeitstempel, Kanal, Artikelnummer (SKU), Produktkategorie sowie Bestell- und Versandstatus (analog zur Bestellaggregation aus Aufgabe 1).
-- **Stammdaten / Taxonomie:** Eine definierte Liste relevanter Kategorien (z. B. *Produktqualität, Passform/Eigenschaften, Versand & Verpackung, Kundenservice, Lob*).
-
-## 3. Aufgabenteilung: Python-Skript vs. KI-Agent vs. Team
-
-### 1. Python-Skript *(Deterministisch)*
-* **Verantwortlichkeit & konkrete Schritte:**
-  * Täglicher Export neuer Einträge via API/CSV
-  * Deduplizierung & Entfernen leerer Einträge
-  * Anonymisierung personenbezogener Daten (DSGVO: Namen/E-Mails maskieren)
-  * Verknüpfung mit Bestell-/Produkt-IDs & Export als strukturierter Wochenreport
-* **Warum diese Aufteilung?**
-  * Schnell, kostenlos, 100 % reproduzierbar und datenschutzkonform vor dem LLM-Aufruf.
+- Studios und Artikel sind fest im Code hinterlegt. Eine Datenbank oder Konfigurationsdatei wäre flexibler.
+- Die Eingaben stammen aus einer Beispieldatei. Eine Anbindung an Chat oder E-Mail fehlt.
+- Fehler der API und ungültiges JSON werden noch nicht mit Wiederholungen abgefangen.
+- Weitere Tests für die Validierungsregeln und die Extraktion sind sinnvoll.
 
 ---
 
-### 2. KI-Agent *(LLM-basiert)*
-* **Verantwortlichkeit & konkrete Schritte:**
-  * **Klassifizierung:** Zuordnung zu Haupt- und Unterkategorien (Multi-Label)
-  * **Sentiment & Dringlichkeit:** Bewertung der Stimmung (-2 bis +2) sowie Erkennung kritischer Fälle (z. B. Defekte, Falschlieferungen)
-  * **Extraktion & Zusammenfassung:** Herausfiltern konkreter Produktwünsche und Erstellung eines wöchentlichen Briefings („Top 3 Probleme & Trends“)
-* **Warum diese Aufteilung?**
-  * Versteht Nuancen, Ironie und unstrukturierte Sprache zuverlässig ohne starre Keyword-Regeln.
+# AI Assistant for Material Orders
 
----
+[Deutsch](#ki-assistent-für-materialbestellungen) | **English**
 
-### 3. WAXCAT-Team *(Human-in-the-Loop)*
-* **Verantwortlichkeit & konkrete Schritte:**
-  * **Eskalations-Handling:** Direkte Bearbeitung von durch die KI markierten kritischen Tickets
-  * **Qualitätssicherung:** Stichprobenartige Prüfung von ca. 5–10 % der KI-Klassifizierungen
-  * **Entscheidung:** Ableitung konkreter Maßnahmen (z. B. Anpassung von Produktbeschreibungen oder Lieferanten-Feedback)
-* **Warum diese Aufteilung?**
-  * Fokus auf Wertschöpfung, Kundenbindung und strategische Entscheidungen statt Routinearbeit.
+A Python prototype that turns unstructured order messages from several studios into a validated, combined order list. A **language model** understands the free text, and **Python code** validates and calculates. If information is missing, the system does not guess. It drafts a clarification question instead.
 
-## 4. Erfolgsmessung (KPIs für Zeitersparnis & Fehlerreduktion)
-Um den Mehrwert im Alltag objektiv zu bewerten, werden vor und nach der Einführung folgende Kennzahlen verglichen:
+> The project was created as a practical task for a job application at WAXCAT. The messages in this repository are sample data. The prompt, the sample messages and the program output are in German.
 
-1. **Zeitersparnis (Effizienz):**
-   - *Bearbeitungszeit pro Woche:* Reduktion des manuellen Aufwands für Sichtung, Tagging und Reporting (Ziel: **> 75 % Zeitersparnis**, z. B. von 4 Stunden auf unter 45 Minuten pro Woche).
-   - *Time-to-Action:* Zeitspanne vom Eingang eines kritischen Kundenproblems bis zur Reaktion des Teams.
-2. **Fehlerreduktion & Qualität (Effektivität):**
-   - *Klassifizierungsgenauigkeit (Precision/Recall):* Übereinstimmung zwischen KI-Labels und manueller Stichprobenprüfung durch das Team (Ziel: **> 90 % Genauigkeit**).
-   - *Übersehene kritische Fälle (False Negatives):* Anteil dringender Reklamationen, die durch den automatischen Dringlichkeits-Filter sofort erkannt werden (Ziel: **0 übersehene Eskalationen**).
-   - *Konsistenz:* Einheitliche Kategorisierung unabhängig von Tagesform oder wechselnden Teammitgliedern.
+## Table of Contents
+
+1. [The Problem](#the-problem)
+2. [Features](#features)
+3. [Technologies](#technologies)
+4. [Architecture](#architecture)
+5. [Validation Rules](#validation-rules)
+6. [Project Structure](#project-structure)
+7. [Setup](#setup)
+8. [Running the Program](#running-the-program)
+9. [Example](#example)
+10. [Testing](#testing)
+11. [Design Decisions](#design-decisions)
+12. [Task 2: Evaluation of Customer Feedback](#task-2-evaluation-of-customer-feedback)
+13. [Limitations and Next Steps](#limitations-and-next-steps)
+
+## The Problem
+
+Studios often order material by chat or email. Translated, the sample messages say:
+
+```text
+Innenstadt: "Please order 3 packs of nitrile gloves M and 2 rolls of tape."
+Eimsbüttel: "We need 2 packs of nitrile gloves M and also saline solution."
+Wandsbek:   "Please order 1 roll of tape and 2 bottles of saline solution."
+```
+
+Adding up these messages by hand takes time and leads to mistakes. In this example, the quantity of saline solution for Eimsbüttel is also missing.
+
+## Features
+
+- Recognizes the studio, item, quantity and unit in German free text
+- Standardizes different spellings, for example `Rollen` to `Rolle` or `NaCl` to `Kochsalzlösung`
+- Checks every item against a fixed catalog
+- Adds up complete orders across all studios
+- Separates unclear items and provides a draft for the clarification question
+- Prints a table for people and JSON for other systems
+
+## Technologies
+
+| Technology | Purpose |
+|---|---|
+| Python 3.10+ | Programming language |
+| Groq API with `qwen/qwen3.8-27b` | Extracts data from free text |
+| Pydantic 2 | Data models, JSON schema and validation |
+| python-dotenv | Loads the API key from `.env` |
+| pytest | Automated test of the business logic |
+| setuptools | Packaging with `pyproject.toml` |
+
+## Architecture
+
+```mermaid
+flowchart LR
+    messages([Studio messages]) --> extractor["extractor.py<br/>LLM on Groq"]
+    extractor -->|JSON| models["models.py<br/>Validation with Pydantic"]
+    models --> processor["processor.py<br/>Aggregation in Python"]
+    processor -->|Complete| orders[Combined order]
+    processor -->|Incomplete or invalid| questions[Open questions]
+    orders --> output["main.py<br/>Table and JSON"]
+    questions --> output
+    output --> team([Check by the team])
+```
+
+### Division of Work Between AI and Code
+
+| Layer | Task | Reason |
+|---|---|---|
+| Language model | Understands free text and converts it to JSON | Language is varied and hard to cover with fixed rules |
+| Pydantic models | Normalize and validate the values | The output of the language model is not accepted unchecked |
+| Python logic | Groups and adds up | Calculations must be exact and traceable |
+| Team | Approves orders and questions | People stay responsible |
+
+### Process
+
+1. `extractor.py` creates a JSON schema from the Pydantic model and passes it in the system prompt.
+2. The model answers in JSON mode with `temperature=0.0`.
+3. `models.py` checks every item and sets `is_complete` itself. This overrides the assessment of the language model.
+4. `processor.py` groups valid items by product and unit and adds up the quantities.
+5. `main.py` prints the overview, the open questions and the JSON.
+
+## Validation Rules
+
+| Check | Example of an Error |
+|---|---|
+| The studio is known | `Altona` is not in the catalog |
+| The item is known | `Pflaster` (plasters) is not in the catalog |
+| A quantity is given | "and also saline solution" |
+| The quantity is a whole number greater than 0 | `-2`, `0` or `1.5` |
+| A known unit is given | `Palette` (pallet) |
+| The unit fits the item | `Flasche` (bottle) for `Tape` |
+
+Catalog of the prototype:
+
+| Item | Allowed Units |
+|---|---|
+| Nitrilhandschuhe M (nitrile gloves M) | Packung (pack), Karton (box) |
+| Tape | Rolle (roll), Packung (pack) |
+| Kochsalzlösung (saline solution) | Flasche (bottle), Karton (box) |
+
+Studios: Innenstadt, Eimsbüttel, Wandsbek
+
+An invalid item does not stop the processing. It appears in the open questions together with a reason.
+
+## Project Structure
+
+```text
+src/
+  extractor.py              Prompt and call to the Groq API
+  models.py                 Data models, catalog and validation
+  processor.py              Grouping and totals
+  main.py                   Entry point and output
+  sample_order_messages.py  Sample messages
+tests/
+  test_processor.py         Test of the business logic
+images/                     Screenshots of the output
+pyproject.toml              Package and test configuration
+requirements.txt            Dependencies
+```
+
+## Setup
+
+**Requirements:** Python 3.10 or newer and a [Groq API key](https://console.groq.com/keys).
+
+```bash
+git clone https://github.com/Baris000-eng/AI_Assistant_Project.git
+cd AI_Assistant_Project
+
+python -m venv .venv
+source .venv/bin/activate        # Windows: .venv\Scripts\activate
+pip install -e ".[dev]"
+```
+
+Create a file named `.env` in the project folder. Never commit this file.
+
+```env
+GROQ_API_KEY=your_api_key_here
+```
+
+## Running the Program
+
+```bash
+python -m src.main
+```
+
+## Example
+
+Result for the three sample messages, translated into English:
+
+| Item | Unit | Quantity | Studios |
+|---|---|---|---|
+| Nitrile gloves M | Pack | 5 | Innenstadt (3), Eimsbüttel (2) |
+| Tape | Roll | 3 | Innenstadt (2), Wandsbek (1) |
+| Saline solution | Bottle | 2 | Wandsbek (2) |
+
+Open question, not included in the totals:
+
+| Studio | Item | Draft |
+|---|---|---|
+| Eimsbüttel | Saline solution | "Hello Eimsbüttel, how many bottles of saline solution do you need, please?" |
+
+The missing quantity from Eimsbüttel is not estimated and is not part of the total. The [German example](#beispiel) shows the original program output.
+
+## Testing
+
+```bash
+python -m pytest
+```
+
+The test needs no API key. It checks that
+
+- quantities of the same item are added up across studios,
+- incomplete items are not included in the total,
+- open questions are assigned to the right studio.
+
+## Design Decisions
+
+- **The language model does not calculate:** All totals are created in Python.
+- **One source for the schema:** The JSON schema in the prompt comes directly from the Pydantic model.
+- **Errors are collected:** Every item contains a list of its validation errors, and processing continues.
+- **Fallback for missing questions:** If the language model does not write a clarification question, the code creates one.
+- **Human in the loop:** The system does not order or send anything automatically.
+
+## Task 2: Evaluation of Customer Feedback
+
+The second part is a concept without code. It describes how customer feedback can be evaluated with a Python script, an AI agent and checks by the team. It covers data sources, anonymization, the division of work and key figures.
+
+The full concept is available in this repository as a [PDF in German](Waxcat_KI_Projekt_Aufgabe_2.pdf).
+
+## Limitations and Next Steps
+
+- Studios and items are fixed in the code. A database or configuration file would be more flexible.
+- The input comes from a sample file. There is no connection to chat or email yet.
+- API errors and invalid JSON are not yet handled with retries.
+- More tests for the validation rules and the extraction would be useful.
